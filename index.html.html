@@ -1,0 +1,152 @@
+
+<!doctype html>
+<html lang="bg">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Фонетична клавиатура — браузър</title>
+  <style>
+    :root { --gap: .6rem; --radius: .8rem; --border: #e4e4e7; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; background: #fafafa; color: #111; }
+    header { position: sticky; top: 0; background: #fff; border-bottom: 1px solid var(--border); padding: .9rem 1rem; z-index: 10; }
+    header h1 { margin: 0; font-size: 1.1rem; }
+    header .sub { color: #555; font-size: .9rem; }
+    main { padding: 1rem; max-width: 980px; margin: 0 auto; display: grid; gap: 1rem; }
+    .controls { display: flex; gap: var(--gap); flex-wrap: wrap; align-items: center; }
+    .controls input { padding: .55rem .8rem; border: 1px solid var(--border); border-radius: var(--radius); font-size: 1rem; flex: 1; min-width: 200px; }
+    .btn { padding: .55rem .9rem; border: 1px solid var(--border); background: #fff; border-radius: var(--radius); cursor: pointer; }
+    .btn:hover { background: #f2f2f2; }
+    .area { width: 100%; min-height: 240px; font-size: 1.15rem; padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; }
+    .board { border: 1px solid var(--border); background: #fff; border-radius: var(--radius); }
+    .board h2 { font-size: 1rem; margin: .8rem 1rem .2rem; color: #333; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: .5rem; padding: .8rem; }
+    .key { padding: .6rem .2rem; text-align: center; font-size: 1.1rem; border: 1px solid #ddd; border-radius: .6rem; background: #fff; cursor: pointer; user-select: none; }
+    .key:hover { background: #f6f6f6; }
+    .muted { color: #666; font-size: .92rem; }
+    .row { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+    .kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #f7f7f7; padding: .1rem .35rem; border-radius: .25rem; border: 1px solid #e5e5e5; }
+    footer { padding: 1rem; text-align: center; color: #666; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Фонетична клавиатура</h1>
+    <div class="sub">Клик върху символ → вмъква в полето или в текущо фокусирания елемент.</div>
+  </header>
+  <main>
+    <div class="controls">
+      <input id="search" type="text" placeholder="Търсене (напр. schwa / ə / U+0259)">
+      <button class="btn" id="copy">Копирай</button>
+      <button class="btn" id="clear">Изчисти</button>
+    </div>
+    <textarea id="area" class="area" placeholder="Вашият текст…"></textarea>
+
+    <section class="board">
+      <h2>Символи</h2>
+      <div class="grid" id="grid"></div>
+    </section>
+
+    <section>
+      <div class="row muted">
+        <div>Съвети:</div>
+        <div>За <span class="kbd">а̀</span>, <span class="kbd">о̀</span>, <span class="kbd">у̀</span> → буква + <span class="kbd">◌̀</span> (Combining Grave).</div>
+        <div>За <span class="kbd">o̤</span> → <span class="kbd">o</span> + <span class="kbd">◌̤</span> (Combining Diaeresis Below).</div>
+      </div>
+    </section>
+  </main>
+  <footer class="muted">Локален, напълно офлайн инструмент. Можете да го изпратите на студенти като файл или да го публикувате (GitHub Pages/вътрешен сайт).</footer>
+
+  <script>
+    const symbols = ["ʌ", "ə", "ọ", "o̤", "а", "б", "в", "г", "д", "е", "ж", "з", "и", "й", "к", "л", "м", "н", "о", "п", "р", "с", "т", "у", "ф", "х", "ц", "ч", "ш", "щ", "ъ", "ю", "я", "’", "–", "а̀", "ъ̀", "о̀", "у̀", "ѐ", "ѝ", "[", "]", "η", "v", "γ", "h", "џ", "ѕ", "l", "j", "w", "φ", "|", "||", "⋕", "⏝"];
+    const names = {
+      "ʌ":"turned v / wedge / U+028C",
+      "ə":"schwa / U+0259",
+      "ọ":"o with dot below / U+1ECC",
+      "o̤":"o + combining diaeresis below / U+006F U+0324",
+      "’":"right apostrophe / U+2019",
+      "–":"en dash / U+2013",
+      "а̀":"a + combining grave",
+      "ъ̀":"yer + combining grave",
+      "о̀":"o + combining grave",
+      "у̀":"u + combining grave",
+      "ѐ":"cyrillic ie with grave",
+      "ѝ":"cyrillic i with grave",
+      "⋕":"viewdata square / U+22D5",
+      "⏝":"arc / U+23DD",
+      "η":"eta", "γ":"gamma", "φ":"phi"
+    };
+
+    const grid = document.getElementById('grid');
+    const area = document.getElementById('area');
+    const search = document.getElementById('search');
+    const copyBtn = document.getElementById('copy');
+    const clearBtn = document.getElementById('clear');
+
+    function activeEditable() {
+      const el = document.activeElement;
+      if (!el) return null;
+      const tag = el.tagName?.toLowerCase();
+      if (tag === 'textarea' || (tag === 'input' && /^(text|search|email|url|tel)$/i.test(el.type))) return el;
+      if (el.isContentEditable) return el;
+      return null;
+    }
+
+    function insertAtCursor(el, text) {
+      if (!el) return;
+      if (el.isContentEditable) {
+        document.execCommand('insertText', false, text);
+        return;
+      }
+      const start = el.selectionStart ?? el.value.length;
+      const end = el.selectionEnd ?? el.value.length;
+      const val = el.value;
+      el.value = val.slice(0, start) + text + val.slice(end);
+      const pos = start + text.length;
+      el.focus();
+      el.setSelectionRange(pos, pos);
+      el.dispatchEvent(new Event('input', {bubbles:true}));
+    }
+
+    function render(filter="") {
+      grid.innerHTML = "";
+      const f = filter.trim().toLowerCase();
+      for (const s of symbols) {
+        const nm = (names[s] || s).toLowerCase();
+        if (f && !(s.toLowerCase().includes(f) || nm.includes(f))) continue;
+        const b = document.createElement('button');
+        b.className = 'key'; b.type='button'; b.title = names[s] || s; b.textContent = s;
+        b.addEventListener('click', () => {
+          const target = activeEditable() || area;
+          insertAtCursor(target, s);
+          target.focus();
+        });
+        grid.appendChild(b);
+      }
+    }
+
+    search.addEventListener('input', () => render(search.value));
+    copyBtn.addEventListener('click', async () => {
+      const target = activeEditable() || area;
+      if (target.isContentEditable) {
+        // Fallback: copy innerText
+        const sel = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(target);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        try { await navigator.clipboard.writeText(sel.toString()); } catch(e) { document.execCommand('copy'); }
+        sel.removeAllRanges();
+      } else {
+        target.select();
+        try { await navigator.clipboard.writeText(target.value); } catch(e) { document.execCommand('copy'); }
+      }
+      copyBtn.textContent = "Копирано!";
+      setTimeout(() => copyBtn.textContent = "Копирай", 1200);
+    });
+    clearBtn.addEventListener('click', () => { const t = activeEditable() || area; if (t.isContentEditable) t.innerHTML=''; else t.value=''; t.focus(); });
+
+    render();
+  </script>
+</body>
+</html>
